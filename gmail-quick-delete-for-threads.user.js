@@ -24,8 +24,24 @@
     const MASK_CLASS = 'gmail-single-delete-active';
 
     /**
-     * Supported multi-language keywords for the single message delete menu action.
-     * Gmail renders menu items based on user interface language settings.
+     * How long to keep menus hidden after an action, so Gmail's closing animation stays invisible
+     */
+    const MASK_RELEASE_MS = 400;
+
+    /**
+     * How long to wait for Gmail to render the message menu
+     */
+    const MENU_TIMEOUT_MS = 1000;
+    const MENU_POLL_MS = 20;
+
+    /**
+     * Gmail's class for the trash icon inside the message menu. Works in every interface language.
+     */
+    const DELETE_ICON_SELECTOR = '.Z5Teic';
+
+    /**
+     * Fallback labels for the delete menu item, used only if Gmail renames the icon class.
+     * Compared exactly, so that longer labels such as "Delete forever" never match.
      */
     const DELETE_KEYWORDS = [
         'Odstrániť',               // Slovak
@@ -66,47 +82,92 @@
         document.head.appendChild(style);
     }
 
+    let maskTimeout = null;
+
     /**
-     * Performs silent, zero-flicker single-message deletion.
-     * Keeps the CSS mask active until Gmail has fully unmounted the menu element.
+     * Deletions run one at a time, so that each one can only see the menu it opened itself
+     */
+    let deleteQueue = Promise.resolve();
+
+    function hideMenus() {
+        clearTimeout(maskTimeout);
+        document.body.classList.add(MASK_CLASS);
+    }
+
+    function showMenusAfterDelay() {
+        clearTimeout(maskTimeout);
+        maskTimeout = setTimeout(() => {
+            document.body.classList.remove(MASK_CLASS);
+        }, MASK_RELEASE_MS);
+    }
+
+    /**
+     * Finds the "More options" (three dots) button in a message header row.
+     * The class is tried first: a combined selector would return the first match in document
+     * order, which can be a different button whose label also contains "options".
+     */
+    function findMoreButton(headerRow) {
+        return headerRow.querySelector('.Wsq5Cf')
+            || headerRow.querySelector('[aria-label*="možnosti správy"], [aria-label*="message options"]');
+    }
+
+    /**
+     * Returns the menus that are currently open.
+     * Gmail moves a menu out of its message (.adn) while it is open. After closing, it keeps the
+     * hidden menu inside the message, so menus found there are leftovers and must be ignored.
+     */
+    function getOpenMenus() {
+        return Array.from(document.querySelectorAll('[role="menu"]')).filter(menu => !menu.closest('.adn'));
+    }
+
+    function findDeleteItem(menu) {
+        const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+        return items.find(item => item.querySelector(DELETE_ICON_SELECTOR))
+            || items.find(item => DELETE_KEYWORDS.includes(item.textContent.trim()));
+    }
+
+    /**
+     * Opens the menu of one message and waits for its delete item.
+     * Only a menu opened by this click is searched. The delete item of any other menu belongs
+     * to a different message.
+     * @returns {Promise<Element|null>} The delete item, or null if it did not appear in time.
+     */
+    async function openMenuAndFindDelete(moreBtn) {
+        const otherMenus = new Set(getOpenMenus());
+        moreBtn.click();
+
+        const deadline = performance.now() + MENU_TIMEOUT_MS;
+        for (;;) {
+            for (const menu of getOpenMenus()) {
+                const deleteItem = otherMenus.has(menu) ? null : findDeleteItem(menu);
+                if (deleteItem) return deleteItem;
+            }
+            if (performance.now() >= deadline) return null;
+            await new Promise(resolve => setTimeout(resolve, MENU_POLL_MS));
+        }
+    }
+
+    /**
+     * Deletes a single message through its own menu, while menus are hidden via CSS.
      * @param {Element} moreBtn - The "More options" three-dots button element for the specific message.
      */
-    function executeSeamlessDelete(moreBtn) {
-        // 1. Activate body class to hide all popup menus via CSS
-        document.body.classList.add(MASK_CLASS);
+    async function executeSeamlessDelete(moreBtn) {
+        hideMenus();
 
         try {
-            // 2. Programmatically click "More options" button to instantiate dropdown
-            moreBtn.click();
-
-            // 3. Find and click the matching delete option
-            const menuItems = document.querySelectorAll('div[id^="elptr_"] [role="menuitem"], [role="menuitem"], .J-N');
-            let deleteItem = null;
-
-            for (const item of menuItems) {
-                const text = item.textContent.trim();
-                if (DELETE_KEYWORDS.some(keyword => text === keyword || text.startsWith(keyword))) {
-                    deleteItem = item;
-                    break;
-                }
-            }
-
+            const deleteItem = await openMenuAndFindDelete(moreBtn);
             if (deleteItem) {
                 deleteItem.click();
-            } else {
-                // If not matched, dismiss menu safely
-                const escEvent = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true });
-                document.dispatchEvent(escEvent);
-                console.warn('[Gmail Quick Delete] Could not match delete action in dropdown menu.');
+                return;
             }
+
+            console.warn('[Gmail Quick Delete] Delete action not found in the message menu. Nothing was deleted.');
+            // Gmail ignores a synthetic Escape key here, but the button toggles its own menu.
+            if (moreBtn.getAttribute('aria-expanded') === 'true') moreBtn.click();
         } catch (err) {
             console.error('[Gmail Quick Delete] Error during deletion execution:', err);
         } finally {
-            // 4. Defer removing the mask class for 400ms.
-            // This guarantees Gmail finishes its menu closing animation/unmounting out of sight.
-            setTimeout(() => {
-                document.body.classList.remove(MASK_CLASS);
-            }, 400);
+            showMenusAfterDelay();
         }
     }
 
@@ -188,15 +249,14 @@
                 }
                 if (!tr) return;
                 
-                // Find the "More options" (three dots) button within this header row
-                const moreBtn = tr.querySelector('.Wsq5Cf, [aria-label*="možnosti správy"], [aria-label*="options"]');
+                const moreBtn = findMoreButton(tr);
                 if (!moreBtn) {
                     console.warn('[Gmail Quick Delete] "More options" button not found for this message.');
                     return;
                 }
                 
                 // Execute zero-flicker deletion
-                executeSeamlessDelete(moreBtn);
+                deleteQueue = deleteQueue.then(() => executeSeamlessDelete(moreBtn));
             });
             
             // Insert the custom delete button right next to the star button container

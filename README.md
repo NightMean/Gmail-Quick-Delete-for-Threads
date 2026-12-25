@@ -17,7 +17,7 @@ Gmail Quick Delete for Threads places a native-styled trash button directly next
 
 - Zero-flicker instant single-message deletion: Deletes individual emails inside conversation threads with 0ms visual menu flash or popup animation.
 - Native Gmail styling: Matches Gmail's exact action icon aesthetics (circular hover container, standard padding, native SVG icon).
-- Multi-language support: Automatically recognizes delete actions across 12 interface languages (Slovak, English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, Korean, and Czech).
+- Language-independent: Finds the delete action by its menu icon, with text labels for 11 interface languages as a fallback.
 - TrustedHTML compliant: Constructs SVG element nodes safely using `createElementNS` to satisfy Chrome and Gmail Content Security Policies.
 - Efficient MutationObserver: Automatically attaches action buttons when expanding collapsed messages or dynamically loading new emails.
 
