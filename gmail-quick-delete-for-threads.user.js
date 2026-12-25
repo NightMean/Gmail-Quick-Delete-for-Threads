@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gmail Quick Delete for Threads
 // @namespace    https://github.com/NightMean/Gmail-Quick-Delete-for-Threads
-// @version      1.2.0
+// @version      1.2.1
 // @description  Adds a native-styled trash icon button right next to the favorite (star) button in Gmail message headers to delete specific messages instantly with zero visual flicker.
 // @author       NightMean
 // @match        https://mail.google.com/mail/*
@@ -16,7 +16,7 @@
     /**
      * Single source of truth for version number
      */
-    const SCRIPT_VERSION = '1.2.0';
+    const SCRIPT_VERSION = '1.2.1';
 
     /**
      * Class applied to <body> during single message deletion
