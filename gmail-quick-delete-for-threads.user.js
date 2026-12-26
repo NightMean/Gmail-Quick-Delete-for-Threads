@@ -45,7 +45,14 @@
      */
     const REPEAT_BLOCK_MS = 2000;
 
+    /**
+     * How long the failure message stays on screen
+     */
+    const NOTICE_MS = 6000;
+
     const BUTTON_CLASS = 'custom-trash-button';
+    const DARK_CLASS = 'custom-trash-button-dark';
+    const NOTICE_ID = 'gmail-single-delete-notice';
 
     /**
      * Gmail's class for the trash icon inside the message menu. Works in every interface language.
@@ -53,23 +60,74 @@
     const DELETE_ICON_SELECTOR = '.Z5Teic';
 
     /**
-     * Fallback labels for the delete menu item, used only if Gmail renames the icon class.
-     * Compared exactly, so that longer labels such as "Delete forever" never match.
+     * Texts by interface language.
+     * menuLabel is Gmail's own label of the delete menu item. It is the fallback used only if Gmail
+     * renames the icon class, and it is compared exactly. It is also the button's tooltip, unless
+     * tooltip is set.
      */
-    const DELETE_KEYWORDS = [
-        'Odstrániť',               // Slovak
-        'Delete this message',     // English
-        'Supprimer ce message',    // French
-        'Eliminar este mensaje',   // Spanish
-        'Nachricht löschen',       // German
-        'Elimina questo messaggio',// Italian
-        'Excluir esta mensagem',   // Portuguese
-        'Удалить это сообщение',   // Russian
-        '删除此邮件',               // Chinese (Simplified)
-        '刪除此郵件',               // Chinese (Traditional)
-        'このメッセージを削除',     // Japanese
-        '이 메시지 삭제'            // Korean
-    ];
+    const TEXTS = {
+        'en': {
+            menuLabel: 'Delete this message',
+            failed: 'The message was not deleted. Try again.'
+        },
+        'sk': {
+            menuLabel: 'Odstrániť',
+            tooltip: 'Odstrániť správu',
+            failed: 'Správa nebola odstránená. Skúste to znova.'
+        },
+        'fr': {
+            menuLabel: 'Supprimer ce message',
+            failed: "Le message n'a pas été supprimé. Réessayez."
+        },
+        'es': {
+            menuLabel: 'Eliminar este mensaje',
+            failed: 'El mensaje no se ha eliminado. Inténtalo de nuevo.'
+        },
+        'de': {
+            menuLabel: 'Nachricht löschen',
+            failed: 'Die Nachricht wurde nicht gelöscht. Versuche es noch einmal.'
+        },
+        'it': {
+            menuLabel: 'Elimina questo messaggio',
+            failed: 'Il messaggio non è stato eliminato. Riprova.'
+        },
+        'pt': {
+            menuLabel: 'Excluir esta mensagem',
+            failed: 'A mensagem não foi excluída. Tente novamente.'
+        },
+        'ru': {
+            menuLabel: 'Удалить это сообщение',
+            failed: 'Сообщение не удалено. Повторите попытку.'
+        },
+        'zh-Hans': {
+            menuLabel: '删除此邮件',
+            failed: '邮件未删除，请重试。'
+        },
+        'zh-Hant': {
+            menuLabel: '刪除此郵件',
+            failed: '郵件未刪除，請再試一次。'
+        },
+        'ja': {
+            menuLabel: 'このメッセージを削除',
+            failed: 'メッセージは削除されませんでした。もう一度お試しください。'
+        },
+        'ko': {
+            menuLabel: '이 메시지 삭제',
+            failed: '메시지가 삭제되지 않았습니다. 다시 시도해 주세요.'
+        }
+    };
+    const DELETE_LABELS = Object.values(TEXTS).map(texts => texts.menuLabel);
+
+    /**
+     * Returns the texts for Gmail's interface language, or English if it is not listed.
+     */
+    function getTexts() {
+        const language = document.documentElement.lang.toLowerCase();
+        if (/^zh\b/.test(language)) {
+            return /hant|tw|hk|mo/.test(language) ? TEXTS['zh-Hant'] : TEXTS['zh-Hans'];
+        }
+        return TEXTS[language.split('-')[0]] || TEXTS['en'];
+    }
 
     /**
      * Words that mark a permanent deletion in the same languages. Such an item is never clicked,
@@ -87,7 +145,8 @@
     ];
 
     /**
-     * Inject permanent CSS rule that hides menus whenever MASK_CLASS is on <body>
+     * Injects the styles of the button and the failure message, and the rule that hides menus
+     * whenever MASK_CLASS is on <body>
      */
     function injectGlobalStyles() {
         if (document.getElementById('gmail-single-delete-style')) return;
@@ -106,8 +165,71 @@
                 transition: none !important;
                 animation: none !important;
             }
+
+            /* 40x40px, like Gmail's native header icons */
+            .${BUTTON_CLASS} {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                box-sizing: border-box;
+                width: 40px;
+                height: 40px;
+                margin: 0 2px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: transparent;
+                color: #5f6368;
+                cursor: pointer;
+                vertical-align: middle;
+                transition: background-color 0.15s ease;
+            }
+            .${BUTTON_CLASS}.${DARK_CLASS} { color: #c4c7c5; }
+            .${BUTTON_CLASS}:hover { background-color: rgba(60, 64, 67, 0.08); }
+            .${BUTTON_CLASS}.${DARK_CLASS}:hover { background-color: rgba(232, 234, 237, 0.12); }
+            .${BUTTON_CLASS}:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+            .${BUTTON_CLASS}[aria-busy="true"] { opacity: 0.4; cursor: default; }
+            .${BUTTON_CLASS} svg { fill: currentColor; pointer-events: none; }
+
+            #${NOTICE_ID} {
+                position: fixed;
+                left: 24px;
+                bottom: 24px;
+                z-index: 2147483647;
+                box-sizing: border-box;
+                max-width: calc(100vw - 48px);
+                padding: 14px 24px;
+                border: 1px solid rgba(255, 255, 255, 0.3); /* visible on dark themes */
+                border-radius: 4px;
+                background: #202124;
+                color: #fff;
+                font: 14px/20px Roboto, Arial, sans-serif;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15);
+            }
+            #${NOTICE_ID}:empty { display: none; }
         `;
         document.head.appendChild(style);
+    }
+
+    let noticeTimeout = null;
+
+    /**
+     * Tells the user that nothing was deleted. The technical reason goes to the console.
+     */
+    function showFailureNotice() {
+        let notice = document.getElementById(NOTICE_ID);
+        if (!notice) {
+            notice = document.createElement('div');
+            notice.id = NOTICE_ID;
+            notice.setAttribute('role', 'alert');
+            document.body.appendChild(notice);
+        }
+        notice.textContent = getTexts().failed;
+
+        clearTimeout(noticeTimeout);
+        noticeTimeout = setTimeout(() => {
+            notice.textContent = '';
+        }, NOTICE_MS);
     }
 
     let maskTimeout = null;
@@ -198,7 +320,7 @@
             && item.getAttribute('aria-disabled') !== 'true'
             && !PERMANENT_DELETE_PATTERN.test(item.textContent));
         return items.find(item => item.querySelector(DELETE_ICON_SELECTOR))
-            || items.find(item => DELETE_KEYWORDS.includes(item.textContent.trim()));
+            || items.find(item => DELETE_LABELS.includes(item.textContent.trim()));
     }
 
     /**
@@ -301,6 +423,7 @@
         const moreBtn = headerRow && findMoreButton(headerRow);
         if (!moreBtn) {
             console.warn('[Gmail Quick Delete] "More options" button not found for this message.');
+            showFailureNotice();
             return;
         }
 
@@ -309,8 +432,23 @@
         const deletion = deleteQueue.then(() => executeSeamlessDelete(moreBtn, actionCount));
         deleteQueue = deletion;
 
-        if (await deletion) await new Promise(resolve => setTimeout(resolve, REPEAT_BLOCK_MS));
+        if (await deletion) {
+            await new Promise(resolve => setTimeout(resolve, REPEAT_BLOCK_MS));
+        } else {
+            showFailureNotice();
+        }
         trashBtn.removeAttribute('aria-busy');
+    }
+
+    /**
+     * True if the header has light text, which means that its background is dark.
+     * The text color is used because the background can be transparent or an image in Gmail themes.
+     */
+    function hasLightText(element) {
+        const channels = getComputedStyle(element).color.match(/[\d.]+/g);
+        if (!channels) return false;
+        const [red, green, blue] = channels.map(Number);
+        return 0.299 * red + 0.587 * green + 0.114 * blue > 140;
     }
 
     /**
@@ -339,36 +477,23 @@
             // Prevent duplicate button injections
             if (gk.querySelector(`.${BUTTON_CLASS}`)) return;
             
-            // Create wrapper element styled identically to Gmail's native action icon buttons
-            const trashBtn = document.createElement('div');
+            // A native button supports Tab, Enter and Space without extra code
+            const trashBtn = document.createElement('button');
+            const texts = getTexts();
+            const label = texts.tooltip || texts.menuLabel;
+            trashBtn.type = 'button';
             trashBtn.className = BUTTON_CLASS;
-            trashBtn.setAttribute('role', 'button');
-            trashBtn.setAttribute('title', 'Odstrániť správu (Delete message)');
+            trashBtn.classList.toggle(DARK_CLASS, hasLightText(gk));
+            trashBtn.title = label;
+            trashBtn.setAttribute('aria-label', label);
             trashBtn.setAttribute('data-version', SCRIPT_VERSION);
-            
-            // Apply exact native sizing, border-radius, and flex spacing (40x40px touch area, 2px margins)
-            Object.assign(trashBtn.style, {
-                display: 'inline-flex',
-                width: '40px',
-                height: '40px',
-                borderRadius: '50%',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginLeft: '2px',
-                marginRight: '2px',
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease',
-                backgroundColor: 'transparent',
-                verticalAlign: 'middle'
-            });
             
             // Construct SVG icon using createElementNS for TrustedHTML policy compliance
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('viewBox', '0 -960 960 960');
             svg.setAttribute('height', '20');
             svg.setAttribute('width', '20');
-            svg.setAttribute('fill', '#5f6368');
-            svg.style.pointerEvents = 'none';
+            svg.setAttribute('aria-hidden', 'true');
 
             const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             path.setAttribute('d', 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z');
@@ -376,14 +501,12 @@
             svg.appendChild(path);
             trashBtn.appendChild(svg);
             
-            // Native circular backdrop hover effects
-            trashBtn.addEventListener('mouseenter', () => {
-                trashBtn.style.backgroundColor = 'rgba(60, 64, 67, 0.08)';
-            });
-            trashBtn.addEventListener('mouseleave', () => {
-                trashBtn.style.backgroundColor = 'transparent';
-            });
-            
+            // Keep Enter and Space away from Gmail's keyboard shortcuts
+            for (const type of ['keydown', 'keypress', 'keyup']) {
+                trashBtn.addEventListener(type, event => {
+                    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+                });
+            }
             trashBtn.addEventListener('click', event => handleTrashClick(event, trashBtn, gk.closest('tr')));
             
             // Insert the custom delete button right next to the star button container
