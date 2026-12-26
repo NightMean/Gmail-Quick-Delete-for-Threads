@@ -35,6 +35,19 @@
     const MENU_POLL_MS = 20;
 
     /**
+     * How long to wait for the message's own menu to finish closing before it is opened again
+     */
+    const MENU_CLOSE_TIMEOUT_MS = 600;
+
+    /**
+     * How long a button ignores further clicks after its message was deleted. Gmail can keep the
+     * message on screen for a moment. The button works again later, in case the deletion was undone.
+     */
+    const REPEAT_BLOCK_MS = 2000;
+
+    const BUTTON_CLASS = 'custom-trash-button';
+
+    /**
      * Gmail's class for the trash icon inside the message menu. Works in every interface language.
      */
     const DELETE_ICON_SELECTOR = '.Z5Teic';
@@ -56,6 +69,21 @@
         '刪除此郵件',               // Chinese (Traditional)
         'このメッセージを削除',     // Japanese
         '이 메시지 삭제'            // Korean
+    ];
+
+    /**
+     * Words that mark a permanent deletion in the same languages. Such an item is never clicked,
+     * even if it has the trash icon.
+     */
+    const PERMANENT_DELETE_PATTERN = /forever|permanent|natrvalo|définitiv|definitiv|endgültig|навсегда|永久|完全に|완전|영구/i;
+
+    /**
+     * Selectors for the "More options" (three dots) button, in order of preference.
+     * The label is a fallback, used only if Gmail renames the class.
+     */
+    const MORE_BUTTON_SELECTORS = [
+        '.Wsq5Cf',
+        '[aria-label*="možnosti správy"], [aria-label*="message options"]'
     ];
 
     /**
@@ -102,13 +130,57 @@
     }
 
     /**
-     * Finds the "More options" (three dots) button in a message header row.
-     * The class is tried first: a combined selector would return the first match in document
-     * order, which can be a different button whose label also contains "options".
+     * Counts user actions outside the trash buttons. A deletion stops if the count changes while it
+     * waits, because a menu that appears after such an action can belong to a different message.
+     */
+    let userActionCount = 0;
+
+    function handleUserAction(event) {
+        if (event.repeat) return;
+        if (event.target instanceof Element && event.target.closest(`.${BUTTON_CLASS}`)) return;
+
+        userActionCount++;
+        // The user may be opening a menu, so it must not stay hidden
+        document.body.classList.remove(MASK_CLASS);
+    }
+
+    /**
+     * True in Trash and Spam, including searches in them, where Gmail deletes messages permanently.
+     */
+    function isPermanentDeleteView() {
+        let hash = location.hash;
+        try {
+            hash = decodeURIComponent(hash);
+        } catch {
+            // Malformed escape sequence: check the raw value
+        }
+        return /^#(trash|spam)([/?]|$)/i.test(hash) || /(^|[^-\w])in:(trash|spam)\b/i.test(hash);
+    }
+
+    /**
+     * Finds the "More options" button in a message header row.
+     * The selectors are tried one by one: a combined selector would return the first match in
+     * document order, which can be a different button whose label also contains "options".
      */
     function findMoreButton(headerRow) {
-        return headerRow.querySelector('.Wsq5Cf')
-            || headerRow.querySelector('[aria-label*="možnosti správy"], [aria-label*="message options"]');
+        for (const selector of MORE_BUTTON_SELECTORS) {
+            const button = headerRow.querySelector(selector);
+            if (button) return button;
+        }
+        return null;
+    }
+
+    function isExpanded(button) {
+        return button.getAttribute('aria-expanded') === 'true';
+    }
+
+    /**
+     * True if the menu that is open now can only belong to this button.
+     */
+    function ownsOpenMenu(moreBtn) {
+        if (moreBtn.getAttribute('aria-expanded') === 'false') return false;
+        return Array.from(document.querySelectorAll(MORE_BUTTON_SELECTORS.join(', ')))
+            .every(button => button === moreBtn || !isExpanded(button));
     }
 
     /**
@@ -121,9 +193,45 @@
     }
 
     function findDeleteItem(menu) {
-        const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+        const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).filter(item =>
+            item.style.display !== 'none'
+            && item.getAttribute('aria-disabled') !== 'true'
+            && !PERMANENT_DELETE_PATTERN.test(item.textContent));
         return items.find(item => item.querySelector(DELETE_ICON_SELECTOR))
             || items.find(item => DELETE_KEYWORDS.includes(item.textContent.trim()));
+    }
+
+    /**
+     * Calls check() until it returns a value, the time is up, or isCancelled() returns true.
+     * @returns {Promise<*>} The value, or null.
+     */
+    async function poll(check, timeoutMs, isCancelled) {
+        const deadline = performance.now() + timeoutMs;
+        while (!isCancelled()) {
+            const result = check();
+            if (result) return result;
+            if (performance.now() >= deadline) return null;
+            await new Promise(resolve => setTimeout(resolve, MENU_POLL_MS));
+        }
+        return null;
+    }
+
+    /**
+     * Waits until the message's own menu is closed, if the user had it open.
+     * Gmail reuses that menu element, so while it is still open it looks like a leftover menu and
+     * would be ignored. A menu found inside the message (.adn) is already closed.
+     */
+    async function closeOwnMenu(moreBtn, isCancelled) {
+        if (isExpanded(moreBtn)) moreBtn.click();
+
+        const message = moreBtn.closest('.adn');
+        if (!message) return;
+        const closingMenus = getOpenMenus().filter(menu => menu.offsetWidth > 0 && findDeleteItem(menu));
+        await poll(
+            () => message.querySelector('[role="menu"]') || closingMenus.every(menu => !getOpenMenus().includes(menu)),
+            MENU_CLOSE_TIMEOUT_MS,
+            isCancelled
+        );
     }
 
     /**
@@ -132,43 +240,77 @@
      * to a different message.
      * @returns {Promise<Element|null>} The delete item, or null if it did not appear in time.
      */
-    async function openMenuAndFindDelete(moreBtn) {
+    function openMenuAndFindDelete(moreBtn, isCancelled) {
         const otherMenus = new Set(getOpenMenus());
         moreBtn.click();
 
-        const deadline = performance.now() + MENU_TIMEOUT_MS;
-        for (;;) {
+        return poll(() => {
+            if (!ownsOpenMenu(moreBtn)) return null;
             for (const menu of getOpenMenus()) {
                 const deleteItem = otherMenus.has(menu) ? null : findDeleteItem(menu);
                 if (deleteItem) return deleteItem;
             }
-            if (performance.now() >= deadline) return null;
-            await new Promise(resolve => setTimeout(resolve, MENU_POLL_MS));
-        }
+            return null;
+        }, MENU_TIMEOUT_MS, isCancelled);
     }
 
     /**
      * Deletes a single message through its own menu, while menus are hidden via CSS.
      * @param {Element} moreBtn - The "More options" three-dots button element for the specific message.
+     * @param {number} actionCount - The value of userActionCount when the user clicked the trash button.
+     * @returns {Promise<boolean>} True if Gmail was told to delete the message.
      */
-    async function executeSeamlessDelete(moreBtn) {
-        hideMenus();
+    async function executeSeamlessDelete(moreBtn, actionCount) {
+        const isCancelled = () =>
+            userActionCount !== actionCount || !moreBtn.isConnected || isPermanentDeleteView();
 
         try {
-            const deleteItem = await openMenuAndFindDelete(moreBtn);
-            if (deleteItem) {
-                deleteItem.click();
-                return;
+            await closeOwnMenu(moreBtn, isCancelled);
+
+            if (!isCancelled()) {
+                hideMenus();
+                const deleteItem = await openMenuAndFindDelete(moreBtn, isCancelled);
+                if (deleteItem) {
+                    deleteItem.click();
+                    return true;
+                }
+                // Gmail ignores a synthetic Escape key here, but the button toggles its own menu.
+                if (isExpanded(moreBtn)) moreBtn.click();
             }
 
-            console.warn('[Gmail Quick Delete] Delete action not found in the message menu. Nothing was deleted.');
-            // Gmail ignores a synthetic Escape key here, but the button toggles its own menu.
-            if (moreBtn.getAttribute('aria-expanded') === 'true') moreBtn.click();
+            console.warn('[Gmail Quick Delete] The deletion was stopped or the delete action was not found. Nothing was deleted.');
         } catch (err) {
             console.error('[Gmail Quick Delete] Error during deletion execution:', err);
         } finally {
             showMenusAfterDelay();
         }
+        return false;
+    }
+
+    /**
+     * Handles a click on a trash button.
+     */
+    async function handleTrashClick(event, trashBtn, headerRow) {
+        event.stopPropagation();
+        event.preventDefault();
+
+        // After a deletion the next message can move under the cursor, so the second click of a
+        // double click must not count, whichever button receives it.
+        if (event.detail > 1 || trashBtn.getAttribute('aria-busy') === 'true') return;
+
+        const moreBtn = headerRow && findMoreButton(headerRow);
+        if (!moreBtn) {
+            console.warn('[Gmail Quick Delete] "More options" button not found for this message.');
+            return;
+        }
+
+        trashBtn.setAttribute('aria-busy', 'true');
+        const actionCount = userActionCount;
+        const deletion = deleteQueue.then(() => executeSeamlessDelete(moreBtn, actionCount));
+        deleteQueue = deletion;
+
+        if (await deletion) await new Promise(resolve => setTimeout(resolve, REPEAT_BLOCK_MS));
+        trashBtn.removeAttribute('aria-busy');
     }
 
     /**
@@ -177,6 +319,11 @@
     function injectDeleteButtons() {
         // Ensure global hide styles are present
         injectGlobalStyles();
+
+        if (isPermanentDeleteView()) {
+            document.querySelectorAll(`.${BUTTON_CLASS}`).forEach(button => button.remove());
+            return;
+        }
 
         // Query visible star buttons inside expanded message headers (.zd.SKW8Ab)
         const starButtons = Array.from(document.querySelectorAll('.zd.SKW8Ab')).filter(el => el.offsetWidth > 0);
@@ -190,11 +337,11 @@
             if (!gk || gk.tagName !== 'DIV' || !gk.classList.contains('gK')) return;
             
             // Prevent duplicate button injections
-            if (gk.querySelector('.custom-trash-button')) return;
+            if (gk.querySelector(`.${BUTTON_CLASS}`)) return;
             
             // Create wrapper element styled identically to Gmail's native action icon buttons
             const trashBtn = document.createElement('div');
-            trashBtn.className = 'custom-trash-button';
+            trashBtn.className = BUTTON_CLASS;
             trashBtn.setAttribute('role', 'button');
             trashBtn.setAttribute('title', 'Odstrániť správu (Delete message)');
             trashBtn.setAttribute('data-version', SCRIPT_VERSION);
@@ -237,27 +384,7 @@
                 trashBtn.style.backgroundColor = 'transparent';
             });
             
-            // Delete action event listener
-            trashBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                
-                // Locate parent table row of this message header section
-                let tr = gk.parentElement;
-                while (tr && tr.tagName !== 'TR') {
-                    tr = tr.parentElement;
-                }
-                if (!tr) return;
-                
-                const moreBtn = findMoreButton(tr);
-                if (!moreBtn) {
-                    console.warn('[Gmail Quick Delete] "More options" button not found for this message.');
-                    return;
-                }
-                
-                // Execute zero-flicker deletion
-                deleteQueue = deleteQueue.then(() => executeSeamlessDelete(moreBtn));
-            });
+            trashBtn.addEventListener('click', event => handleTrashClick(event, trashBtn, gk.closest('tr')));
             
             // Insert the custom delete button right next to the star button container
             starContainer.after(trashBtn);
@@ -266,16 +393,25 @@
 
     // Debounced MutationObserver to detect message expansion and DOM changes dynamically
     let debounceTimeout = null;
-    const observer = new MutationObserver(() => {
-        if (debounceTimeout) clearTimeout(debounceTimeout);
+    function scheduleInjection() {
+        clearTimeout(debounceTimeout);
         debounceTimeout = setTimeout(injectDeleteButtons, 100);
-    });
+    }
+    const observer = new MutationObserver(scheduleInjection);
     
     observer.observe(document.body, {
         childList: true,
         subtree: true
     });
     
+    // Capture on window runs before Gmail's own handlers
+    window.addEventListener('mousedown', handleUserAction, true);
+    window.addEventListener('keydown', handleUserAction, true);
+    window.addEventListener('hashchange', event => {
+        handleUserAction(event);
+        scheduleInjection();
+    });
+
     // Initial DOM scan on load
     injectDeleteButtons();
     console.log(`[Gmail Quick Delete v${SCRIPT_VERSION}] Initialized successfully.`);
