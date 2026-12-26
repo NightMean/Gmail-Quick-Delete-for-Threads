@@ -17,7 +17,7 @@ Gmail Quick Delete for Threads places a native-styled trash button directly next
 
 - Zero-flicker instant single-message deletion: Deletes individual emails inside conversation threads with 0ms visual menu flash or popup animation.
 - Safe by default: Deletes nothing if it is not certain which message a menu belongs to, and ignores accidental double clicks.
-- No permanent deletion: The button is not shown in Trash and Spam, where Gmail deletes messages forever.
+- Trash and Spam protection: The button is not shown in Trash, Spam, or searches that include them, because Gmail deletes messages forever there.
 - Native Gmail styling: Matches Gmail's action icons (circular hover container, standard padding, SVG icon) in light and dark themes.
 - Keyboard support: Reach the button with Tab and press Enter or Space.
 - Clear failure message: Tells you on the page when a message was not deleted.

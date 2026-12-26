@@ -14,7 +14,7 @@
     'use strict';
 
     /**
-     * Single source of truth for version number
+     * Must match @version in the header above
      */
     const SCRIPT_VERSION = '1.2.1';
 
@@ -61,62 +61,61 @@
 
     /**
      * Texts by interface language.
-     * menuLabel is Gmail's own label of the delete menu item. It is the fallback used only if Gmail
-     * renames the icon class, and it is compared exactly. It is also the button's tooltip, unless
-     * tooltip is set.
+     * menuLabels are Gmail's own labels of the delete menu item. They are the fallback used only if
+     * Gmail renames the icon class, and they are compared exactly. The first one is also the
+     * button's tooltip.
      */
     const TEXTS = {
         'en': {
-            menuLabel: 'Delete this message',
+            menuLabels: ['Delete this message'],
             failed: 'The message was not deleted. Try again.'
         },
         'sk': {
-            menuLabel: 'Odstrániť',
-            tooltip: 'Odstrániť správu',
+            menuLabels: ['Odstrániť túto správu', 'Odstrániť'],
             failed: 'Správa nebola odstránená. Skúste to znova.'
         },
         'fr': {
-            menuLabel: 'Supprimer ce message',
+            menuLabels: ['Supprimer ce message'],
             failed: "Le message n'a pas été supprimé. Réessayez."
         },
         'es': {
-            menuLabel: 'Eliminar este mensaje',
+            menuLabels: ['Eliminar este mensaje', 'Borrar este mensaje'],
             failed: 'El mensaje no se ha eliminado. Inténtalo de nuevo.'
         },
         'de': {
-            menuLabel: 'Nachricht löschen',
+            menuLabels: ['Nachricht löschen'],
             failed: 'Die Nachricht wurde nicht gelöscht. Versuche es noch einmal.'
         },
         'it': {
-            menuLabel: 'Elimina questo messaggio',
+            menuLabels: ['Elimina questo messaggio'],
             failed: 'Il messaggio non è stato eliminato. Riprova.'
         },
         'pt': {
-            menuLabel: 'Excluir esta mensagem',
+            menuLabels: ['Excluir esta mensagem'],
             failed: 'A mensagem não foi excluída. Tente novamente.'
         },
         'ru': {
-            menuLabel: 'Удалить это сообщение',
-            failed: 'Сообщение не удалено. Повторите попытку.'
+            menuLabels: ['Удалить это письмо', 'Удалить это сообщение'],
+            failed: 'Письмо не удалено. Повторите попытку.'
         },
         'zh-Hans': {
-            menuLabel: '删除此邮件',
+            menuLabels: ['删除此邮件'],
             failed: '邮件未删除，请重试。'
         },
         'zh-Hant': {
-            menuLabel: '刪除此郵件',
+            menuLabels: ['刪除此郵件'],
             failed: '郵件未刪除，請再試一次。'
         },
         'ja': {
-            menuLabel: 'このメッセージを削除',
+            menuLabels: ['このメッセージを削除'],
             failed: 'メッセージは削除されませんでした。もう一度お試しください。'
         },
         'ko': {
-            menuLabel: '이 메시지 삭제',
-            failed: '메시지가 삭제되지 않았습니다. 다시 시도해 주세요.'
+            menuLabels: ['메일 삭제', '이 메시지 삭제'],
+            failed: '메일이 삭제되지 않았습니다. 다시 시도해 주세요.'
         }
     };
-    const DELETE_LABELS = Object.values(TEXTS).map(texts => texts.menuLabel);
+    const DELETE_LABELS = Object.values(TEXTS).flatMap(texts => texts.menuLabels);
 
     /**
      * Returns the texts for Gmail's interface language, or English if it is not listed.
@@ -130,10 +129,21 @@
     }
 
     /**
-     * Words that mark a permanent deletion in the same languages. Such an item is never clicked,
-     * even if it has the trash icon.
+     * Words that mark a permanent deletion. An item with such a word is never clicked, even if it has
+     * the trash icon. The icon works in every language, so this list is wider than TEXTS.
      */
-    const PERMANENT_DELETE_PATTERN = /forever|permanent|natrvalo|définitiv|definitiv|endgültig|навсегда|永久|完全に|완전|영구/i;
+    const PERMANENT_DELETE_PATTERN = new RegExp([
+        'forever', 'permanen', 'd[eé]finiti[vef]', 'endgültig',         // English, French, Spanish, German, Dutch, ...
+        'per sempre', 'para siempre', 'para sempre', 'per a sempre',    // Italian, Spanish, Portuguese, Catalan
+        'navždy', 'natrvalo', 'trvale', 'na zawsze', 'trwale',          // Slovak, Czech, Polish
+        'навсегда', 'окончательно', 'назавжди', 'остаточно', 'завинаги', // Russian, Ukrainian, Bulgarian
+        'trajno', 'zauvijek', 'трајно', 'заувек',                       // Croatian, Slovenian, Serbian
+        'végleg', 'kalıcı', 'οριστικ', 'για πάντα',                     // Hungarian, Turkish, Greek
+        'for alltid', 'för alltid', 'for altid', 'pysyvästi', 'jäädavalt', // Nordic, Estonian
+        'visam laikui', 'neatgriezeniski', 'pentru totdeauna',          // Lithuanian, Latvian, Romanian
+        '永久', '永遠', '完全に', '완전', '영구',                         // Chinese, Japanese, Korean
+        'vĩnh viễn', 'selamanya', 'ถาวร', 'نهائي', 'לצמיתות', 'हमेशा'    // Vietnamese, Indonesian, Thai, Arabic, Hebrew, Hindi
+    ].join('|'), 'i');
 
     /**
      * Selectors for the "More options" (three dots) button, in order of preference.
@@ -194,7 +204,8 @@
             #${NOTICE_ID} {
                 position: fixed;
                 left: 24px;
-                bottom: 24px;
+                bottom: 88px; /* above Gmail's own "Undo" message */
+                pointer-events: none;
                 z-index: 2147483647;
                 box-sizing: border-box;
                 max-width: calc(100vw - 48px);
@@ -227,12 +238,21 @@
         notice.textContent = getTexts().failed;
 
         clearTimeout(noticeTimeout);
-        noticeTimeout = setTimeout(() => {
-            notice.textContent = '';
-        }, NOTICE_MS);
+        noticeTimeout = setTimeout(clearFailureNotice, NOTICE_MS);
+    }
+
+    function clearFailureNotice() {
+        clearTimeout(noticeTimeout);
+        const notice = document.getElementById(NOTICE_ID);
+        if (notice) notice.textContent = '';
     }
 
     let maskTimeout = null;
+
+    /**
+     * True while a deletion waits for its hidden menu
+     */
+    let isWaitingForMenu = false;
 
     /**
      * Deletions run one at a time, so that each one can only see the menu it opened itself
@@ -242,9 +262,11 @@
     function hideMenus() {
         clearTimeout(maskTimeout);
         document.body.classList.add(MASK_CLASS);
+        isWaitingForMenu = true;
     }
 
     function showMenusAfterDelay() {
+        isWaitingForMenu = false;
         clearTimeout(maskTimeout);
         maskTimeout = setTimeout(() => {
             document.body.classList.remove(MASK_CLASS);
@@ -259,24 +281,35 @@
 
     function handleUserAction(event) {
         if (event.repeat) return;
-        if (event.target instanceof Element && event.target.closest(`.${BUTTON_CLASS}`)) return;
+
+        const isTrashButton = event.target instanceof Element && event.target.closest(`.${BUTTON_CLASS}`);
+        if (isTrashButton && event.type === 'mousedown') {
+            // Gmail closes an open menu on any mouse press, which would stop the running deletion
+            if (isWaitingForMenu) event.stopPropagation();
+            return;
+        }
+        if (isTrashButton && (event.key === 'Enter' || event.key === ' ')) return;
 
         userActionCount++;
-        // The user may be opening a menu, so it must not stay hidden
-        document.body.classList.remove(MASK_CLASS);
+        // The user may be opening a menu, so it must not stay hidden. After a deletion the menus stay
+        // hidden until the delay ends, because the closing menu would flash.
+        if (isWaitingForMenu) document.body.classList.remove(MASK_CLASS);
     }
 
     /**
-     * True in Trash and Spam, including searches in them, where Gmail deletes messages permanently.
+     * True in views that can show messages from Trash or Spam, where Gmail deletes permanently.
+     * Pop-out windows name their view in the query string instead of the hash.
      */
     function isPermanentDeleteView() {
-        let hash = location.hash;
+        let view = location.search + location.hash;
         try {
-            hash = decodeURIComponent(hash);
+            view = decodeURIComponent(view);
         } catch {
             // Malformed escape sequence: check the raw value
         }
-        return /^#(trash|spam)([/?]|$)/i.test(hash) || /(^|[^-\w])in:(trash|spam)\b/i.test(hash);
+        return /#(trash|spam)(?![\w-])/i.test(view)
+            || /[?&/](search|subset)=(trash|spam|anywhere)(?![\w-])/i.test(view)
+            || /(^|[^-\w])(in|is|label):(trash|spam|anywhere)(?![\w-])/i.test(view);
     }
 
     /**
@@ -298,11 +331,13 @@
 
     /**
      * True if the menu that is open now can only belong to this button.
+     * Hidden buttons are ignored: Gmail keeps earlier conversations in the page, and an outdated
+     * state there must not block every deletion.
      */
     function ownsOpenMenu(moreBtn) {
         if (moreBtn.getAttribute('aria-expanded') === 'false') return false;
         return Array.from(document.querySelectorAll(MORE_BUTTON_SELECTORS.join(', ')))
-            .every(button => button === moreBtn || !isExpanded(button));
+            .every(button => button === moreBtn || button.offsetWidth === 0 || !isExpanded(button));
     }
 
     /**
@@ -344,13 +379,14 @@
      * would be ignored. A menu found inside the message (.adn) is already closed.
      */
     async function closeOwnMenu(moreBtn, isCancelled) {
-        if (isExpanded(moreBtn)) moreBtn.click();
+        if (isExpanded(moreBtn) && getOpenMenus().some(menu => menu.offsetWidth > 0)) moreBtn.click();
 
         const message = moreBtn.closest('.adn');
         if (!message) return;
         const closingMenus = getOpenMenus().filter(menu => menu.offsetWidth > 0 && findDeleteItem(menu));
         await poll(
-            () => message.querySelector('[role="menu"]') || closingMenus.every(menu => !getOpenMenus().includes(menu)),
+            () => Array.from(message.querySelectorAll('[role="menu"]')).some(findDeleteItem)
+                || closingMenus.every(menu => !getOpenMenus().includes(menu)),
             MENU_CLOSE_TIMEOUT_MS,
             isCancelled
         );
@@ -420,6 +456,8 @@
         // double click must not count, whichever button receives it.
         if (event.detail > 1 || trashBtn.getAttribute('aria-busy') === 'true') return;
 
+        clearFailureNotice();
+
         const moreBtn = headerRow && findMoreButton(headerRow);
         if (!moreBtn) {
             console.warn('[Gmail Quick Delete] "More options" button not found for this message.');
@@ -474,13 +512,16 @@
             const gk = starContainer.parentElement;
             if (!gk || gk.tagName !== 'DIV' || !gk.classList.contains('gK')) return;
             
-            // Prevent duplicate button injections
-            if (gk.querySelector(`.${BUTTON_CLASS}`)) return;
+            // Prevent duplicate button injections, but follow a change of the Gmail theme
+            const existingButton = gk.querySelector(`.${BUTTON_CLASS}`);
+            if (existingButton) {
+                existingButton.classList.toggle(DARK_CLASS, hasLightText(gk));
+                return;
+            }
             
             // A native button supports Tab, Enter and Space without extra code
             const trashBtn = document.createElement('button');
-            const texts = getTexts();
-            const label = texts.tooltip || texts.menuLabel;
+            const label = getTexts().menuLabels[0];
             trashBtn.type = 'button';
             trashBtn.className = BUTTON_CLASS;
             trashBtn.classList.toggle(DARK_CLASS, hasLightText(gk));
