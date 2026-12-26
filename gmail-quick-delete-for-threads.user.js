@@ -309,7 +309,7 @@
         }
         return /#(trash|spam)(?![\w-])/i.test(view)
             || /[?&/](search|subset)=(trash|spam|anywhere)(?![\w-])/i.test(view)
-            || /(^|[^-\w])(in|is|label):(trash|spam|anywhere)(?![\w-])/i.test(view);
+            || /(^|[^-\w])(in|is|label):[\s+"({]*(trash|bin|spam|anywhere)(?![\w-])/i.test(view);
     }
 
     /**
@@ -379,6 +379,9 @@
      * would be ignored. A menu found inside the message (.adn) is already closed.
      */
     async function closeOwnMenu(moreBtn, isCancelled) {
+        // The user may have opened this menu after the deletion was stopped
+        if (isCancelled()) return;
+
         if (isExpanded(moreBtn) && getOpenMenus().some(menu => menu.offsetWidth > 0)) moreBtn.click();
 
         const message = moreBtn.closest('.adn');
