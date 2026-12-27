@@ -1,17 +1,33 @@
 <div align="center">
   <h1>Gmail Quick Delete for Threads</h1>
-  <p>A lightweight Tampermonkey userscript that adds a single-message delete button right next to the star button in Gmail message headers.</p>
+  <p>A lightweight userscript that adds a delete button to every message in a Gmail conversation, right next to the star.</p>
+  <p>
+    <a href="https://raw.githubusercontent.com/NightMean/Gmail-Quick-Delete-for-Threads/main/gmail-quick-delete-for-threads.user.js"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FNightMean%2FGmail-Quick-Delete-for-Threads%2Fmain%2Fgmail-quick-delete-for-threads.user.js&amp;search=%40version%5Cs%2B%28%5CS%2B%29&amp;replace=%241&amp;label=version&amp;color=blue" alt="Script version"></a>
+    <a href="https://www.tampermonkey.net/"><img src="https://img.shields.io/badge/Tampermonkey-supported-00485B?logo=tampermonkey&amp;logoColor=white" alt="Works with Tampermonkey"></a>
+    <a href="https://violentmonkey.github.io/"><img src="https://img.shields.io/badge/Violentmonkey-supported-7B4B2A" alt="Works with Violentmonkey"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/NightMean/Gmail-Quick-Delete-for-Threads" alt="License"></a>
+  </p>
+  <p>
+    <a href="#screenshot">Screenshot</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#installation">Installation</a> ·
+    <a href="#usage">Usage</a>
+  </p>
 </div>
-
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-</p>
 
 ## Overview
 
 In multi-message Gmail conversation threads, deleting a single email normally requires opening the message kebab menu and scrolling down to find "Delete this message".
 
 Gmail Quick Delete for Threads places a native-styled trash button directly next to the favorite star button in every expanded message header. It deletes the specific message immediately without screen flicker or full thread removal.
+
+## Screenshot
+
+Every open message has its own trash button. Click it, and only that message moves to Trash. The rest of the conversation stays.
+
+<p align="center"><img src="assets/screenshot.png" alt="Gmail conversation with three messages. The trash button next to the star of the second message is circled in red." width="800"></p>
+
+<p align="center"><sub>Gmail with example names and messages. The red circle is added for the screenshot.</sub></p>
 
 ## Features
 
@@ -44,13 +60,13 @@ A compatible userscript manager installed in your browser:
 3. Each expanded message header displays a trash icon beside the star button.
 4. Click the trash icon to delete only that specific email.
 
-## Donations
+## Support this project
 
-If you find this project useful, you can support its maintenance:
-
-- [GitHub Sponsors](https://github.com/sponsors/NightMean)
-- [Buy Me a Coffee](https://buymeacoffee.com/nightmean)
-- [Ko-fi](https://ko-fi.com/nightmean)
+<p align="center"><sub><sub>
+  <a href="https://github.com/sponsors/NightMean"><img src="https://raw.githubusercontent.com/NightMean/NightMean/main/assets/sponsors/sponsor-github.png" width="184" height="37" alt="Sponsor NightMean on GitHub"></a>
+  <a href="https://www.buymeacoffee.com/nightmean"><img src="https://raw.githubusercontent.com/NightMean/NightMean/main/assets/sponsors/sponsor-buy-me-a-coffee.png" width="132" height="37" alt="Buy me a coffee"></a>
+  <a href="https://ko-fi.com/nightmean"><img src="https://raw.githubusercontent.com/NightMean/NightMean/main/assets/sponsors/sponsor-ko-fi.png" width="184" height="37" alt="Support me on Ko-fi"></a>
+</sub></sub></p>
 
 ## License
 
