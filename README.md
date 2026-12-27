@@ -2,14 +2,14 @@
   <h1>Gmail Quick Delete for Threads</h1>
   <p>A lightweight userscript that adds a delete button to every message in a Gmail conversation, right next to the star.</p>
   <p>
-    <a href="https://raw.githubusercontent.com/NightMean/Gmail-Quick-Delete-for-Threads/main/gmail-quick-delete-for-threads.user.js"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FNightMean%2FGmail-Quick-Delete-for-Threads%2Fmain%2Fgmail-quick-delete-for-threads.user.js&amp;search=%40version%5Cs%2B%28%5CS%2B%29&amp;replace=%241&amp;label=version&amp;color=blue" alt="Script version"></a>
-    <a href="https://www.tampermonkey.net/"><img src="https://img.shields.io/badge/Tampermonkey-supported-00485B?logo=tampermonkey&amp;logoColor=white" alt="Works with Tampermonkey"></a>
-    <a href="https://violentmonkey.github.io/"><img src="https://img.shields.io/badge/Violentmonkey-supported-7B4B2A" alt="Works with Violentmonkey"></a>
+    <a href="https://github.com/NightMean/Gmail-Quick-Delete-for-Threads/releases/latest"><img src="https://img.shields.io/github/v/release/NightMean/Gmail-Quick-Delete-for-Threads?style=flat" alt="GitHub Release"></a>
+    <a href="https://github.com/NightMean/Gmail-Quick-Delete-for-Threads/releases"><img src="https://img.shields.io/github/downloads/NightMean/Gmail-Quick-Delete-for-Threads/total?style=flat" alt="Downloads"></a>
+    <a href="#requirements"><img src="https://img.shields.io/badge/Gmail-userscript-EA4335?logo=gmail&amp;logoColor=white" alt="Gmail userscript"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/NightMean/Gmail-Quick-Delete-for-Threads" alt="License"></a>
   </p>
   <p>
-    <a href="#screenshot">Screenshot</a> ·
     <a href="#features">Features</a> ·
+    <a href="#screenshot">Screenshot</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#usage">Usage</a>
   </p>
@@ -20,14 +20,6 @@
 In multi-message Gmail conversation threads, deleting a single email normally requires opening the message kebab menu and scrolling down to find "Delete this message".
 
 Gmail Quick Delete for Threads places a native-styled trash button directly next to the favorite star button in every expanded message header. It deletes the specific message immediately without screen flicker or full thread removal.
-
-## Screenshot
-
-Every open message has its own trash button. Click it, and only that message moves to Trash. The rest of the conversation stays.
-
-<p align="center"><img src="assets/screenshot.png" alt="Gmail conversation with three messages. The trash button next to the star of the second message is circled in red." width="800"></p>
-
-<p align="center"><sub>Gmail with example names and messages. The red circle is added for the screenshot.</sub></p>
 
 ## Features
 
@@ -41,6 +33,12 @@ Every open message has its own trash button. Click it, and only that message mov
 - TrustedHTML compliant: Constructs SVG element nodes safely using `createElementNS` to satisfy Chrome and Gmail Content Security Policies.
 - Efficient MutationObserver: Automatically attaches action buttons when expanding collapsed messages or dynamically loading new emails.
 
+## Screenshot
+
+<p align="center"><img src="assets/screenshot.png" alt="Gmail conversation with three messages. The trash button next to the star of the second message is circled in red." width="800"></p>
+
+<p align="center"><sub>The red circle is added for the screenshot.</sub></p>
+
 ## Requirements
 
 A compatible userscript manager installed in your browser:
@@ -50,7 +48,7 @@ A compatible userscript manager installed in your browser:
 ## Installation
 
 1. Install a userscript manager in your web browser.
-2. Open [`gmail-quick-delete-for-threads.user.js`](https://raw.githubusercontent.com/NightMean/Gmail-Quick-Delete-for-Threads/main/gmail-quick-delete-for-threads.user.js) in your browser.
+2. Open the [latest release](https://github.com/NightMean/Gmail-Quick-Delete-for-Threads/releases/latest) and click the file ending in `.user.js`.
 3. Confirm the installation in your userscript manager prompt.
 
 ## Usage
